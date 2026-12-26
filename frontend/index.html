@@ -1,60 +1,174 @@
 <!doctype html>
 <html lang="hi">
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0a0c24">
 <title>PARAKHX</title>
+<link rel="manifest" href="/manifest.json">
 <style>
-:root{color-scheme:light dark;--bg:#f3f6f8;--ink:#13233a;--line:#b8c6d4;--mark:#2457c5;--bad:#b42318}
-@media(prefers-color-scheme:dark){:root{--bg:#101b2d;--ink:#e6edf5;--line:#34496a;--mark:#8fb2ff;--bad:#ff9b91}}
-body{margin:0 auto;max-width:44rem;padding:1.25rem;background:var(--bg);color:var(--ink);font:1rem/1.6 system-ui,sans-serif}
-h1{margin:0;font-size:2.4rem;color:var(--mark)}
-input{display:block;margin:1rem 0;max-width:100%}
-article{border-top:1px solid var(--line);padding:.75rem 0;overflow-wrap:anywhere}
-.bad{color:var(--bad)}
+:root{--bg:#080a1f;--card:#121536;--line:#2a2f66;--ink:#eef0ff;--dim:#a3a9d6;--a:#35e6ff;--b:#a45cff;--bad:#ff7a90}
+:root.light{--bg:#f2f4ff;--card:#fff;--line:#d3d8f5;--ink:#141842;--dim:#565d8f;--a:#0077b6;--b:#6d28d9;--bad:#c0183c}
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:42rem;padding:1rem 1rem 3rem;color:var(--ink);font:15px/1.55 system-ui,sans-serif;background:radial-gradient(60rem 26rem at 50% -8rem,#6d3cff33,transparent),var(--bg);min-height:100vh}
+header{display:flex;align-items:center;gap:.7rem}header img{width:46px;height:46px;border-radius:12px}
+h1{margin:0;font-size:1.6rem;flex:1;letter-spacing:.06em;background:linear-gradient(90deg,var(--a),var(--b));-webkit-background-clip:text;color:transparent}
+button,select,input[type=search]{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:.5rem .8rem}
+button[aria-pressed=true]{background:linear-gradient(90deg,var(--a),var(--b));color:#080a1f;border-color:transparent}
+.drop{display:block;text-align:center;margin:1.2rem 0;padding:2rem 1rem;border:2px dashed var(--b);border-radius:20px;background:var(--card);cursor:pointer}
+.drop b{display:block;font-size:1.15rem}.drop input{position:absolute;opacity:0;width:1px}.drop:focus-within{outline:2px solid var(--a)}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:.6rem}
+.tile,article,.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:.8rem}
+.tile b{display:block;font-size:1.7rem;color:var(--a)}
+.panel{display:flex;gap:1rem;align-items:center;margin:.6rem 0}
+#donut{width:90px;height:90px;border-radius:50%;flex:none;-webkit-mask:radial-gradient(circle,transparent 52%,#000 53%);mask:radial-gradient(circle,transparent 52%,#000 53%)}
+.row{display:flex;flex-wrap:wrap;gap:.45rem;margin:.6rem 0}.row>input{flex:1;min-width:9rem}
+article{margin:.5rem 0;overflow-wrap:anywhere}article.bad{border-color:var(--bad)}
+summary{cursor:pointer}small{color:var(--dim)}
+.chip{display:inline-block;margin:.25rem .25rem 0 0;padding:.1rem .55rem;border:1px solid var(--line);border-radius:99px}
+textarea{width:100%;font:13px/1.5 monospace;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:12px;padding:.7rem}
+[hidden]{display:none!important}
 </style>
-<h1>PARAKHX</h1>
-<p>The Universal Digital Intelligence Lab</p>
-<label>Project की ZIP file चुनें<input id="zip" type="file" accept=".zip"></label>
+<header><img src="/icon-192.png" alt=""><h1>PARAKHX</h1><button id="theme">Theme</button></header>
+<small>The Universal Digital Intelligence Lab</small>
+<label class="drop"><b>Project की ZIP चुनें</b><small>10 MB तक। Code चलाया नहीं जाता।</small><input id="zip" type="file" accept=".zip"></label>
 <p id="status" role="status"></p>
-<button id="save" hidden>Report download करें</button>
-<div id="out"></div>
+<main id="result" hidden>
+ <div class="tiles" id="tiles"></div>
+ <div class="panel"><div id="donut"></div><div id="legend"></div></div>
+ <div class="row"><input id="q" type="search" placeholder="File या function खोजें" aria-label="खोजें">
+  <select id="lang" aria-label="Language"></select>
+  <select id="sort" aria-label="क्रम"><option value="err">Errors पहले</option><option value="lines">बड़ी files पहले</option><option value="name">नाम से</option></select>
+  <button id="only" aria-pressed="false">सिर्फ़ errors</button></div>
+ <div class="row"><button data-x="txt">TXT</button><button data-x="csv">CSV</button><button data-x="json">JSON</button><button data-x="copy">Copy</button><button data-x="share">Share</button></div>
+ <div id="out"></div>
+</main>
+<h3>Tools</h3>
+<textarea id="tin" rows="5" aria-label="Tool input" placeholder="यहाँ text या code paste करें"></textarea>
+<div class="row" id="tools"></div>
+<textarea id="tout" rows="5" aria-label="Result" readonly placeholder="Result"></textarea>
+<div class="row"><button id="tcopy">Result copy करें</button></div>
+<h3>पिछली जाँच</h3><div id="history"></div><button id="clear">History मिटाएँ</button>
 <script>
+navigator.serviceWorker?.register("/sw.js");
 const $ = id => document.getElementById(id);
-let report = "";
-const isBad = f => f.syntax.startsWith("error");
+const el = (tag, text, cls) => { const n = document.createElement(tag); if (text != null) n.textContent = text; if (cls) n.className = cls; return n; };
+const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+const bad = f => f.syntax.startsWith("error");
+const colors = ["#35e6ff", "#a45cff", "#ff7ac6", "#ffc857", "#6ee7a8", "#7c9cff", "#ff8a5c"];
+let files = [], shown = [], skipped = 0;
+
+document.documentElement.classList.toggle("light", load("light", false));
+$("theme").onclick = () => save("light", document.documentElement.classList.toggle("light"));
+
+function showHistory() {
+  const list = load("history", []);
+  $("history").replaceChildren(...(list.length ? list : ["अभी कुछ नहीं"]).map(t => el("p", t)));
+}
+$("clear").onclick = () => { save("history", []); showHistory(); };
 
 $("zip").onchange = async e => {
   const file = e.target.files[0];
   if (!file) return;
-  $("out").replaceChildren();
-  $("save").hidden = true;
+  $("result").hidden = true;
   $("status").textContent = "जाँच हो रही है…";
+  const slow = setTimeout(() => $("status").textContent = "Server जाग रहा है, एक मिनट तक लग सकता है…", 6000);
   try {
     const res = await fetch("/analyze", {method: "POST", headers: {"Content-Type": "application/zip"}, body: file});
     const data = await res.json();
     if (!res.ok) throw new Error(data.error);
-    const files = data.files.sort((a, b) => isBad(b) - isBad(a));
-    const lines = files.reduce((n, f) => n + f.lines, 0);
-    const summary = `Files: ${files.length}, Lines: ${lines}, Python errors: ${files.filter(isBad).length}, छोड़ी गईं: ${data.skipped}`;
-    $("status").textContent = summary;
-    const rows = files.map(f => `${f.file} (${f.language}, ${f.lines} lines). Syntax: ${f.syntax}. Functions: ${f.functions.join(", ") || "नहीं मिले"}`);
-    rows.forEach((text, i) => {
-      const card = document.createElement("article");
-      card.textContent = text;
-      if (isBad(files[i])) card.className = "bad";
-      $("out").append(card);
-    });
-    report = ["PARAKHX Report", summary, "Code चलाया नहीं गया है।", "", ...rows].join("\n");
-    $("save").hidden = false;
+    files = data.files; skipped = data.skipped;
+    overview();
+    render();
+    $("result").hidden = false;
+    $("status").textContent = "जाँच पूरी हुई: " + file.name;
+    save("history", [`${new Date().toLocaleString("hi-IN")}: ${file.name}, ${files.length} files, ${files.filter(bad).length} errors`, ...load("history", [])].slice(0, 5));
+    showHistory();
   } catch (err) {
     $("status").textContent = "जाँच नहीं हो पाई: " + err.message;
+  } finally {
+    clearTimeout(slow);
+    e.target.value = "";
   }
 };
 
-$("save").onclick = () => {
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([report], {type: "text/plain;charset=utf-8"}));
-  a.download = "parakhx-report.txt";
-  a.click();
+function overview() {
+  const total = files.reduce((n, f) => n + f.lines, 0);
+  const stats = [["Files", files.length], ["Lines", total], ["Functions", files.reduce((n, f) => n + f.functions.length, 0)], ["Python errors", files.filter(bad).length]];
+  $("tiles").replaceChildren(...stats.map(([name, value]) => { const t = el("div", name, "tile"); t.prepend(el("b", value)); return t; }));
+  const langs = {};
+  files.forEach(f => langs[f.language] = (langs[f.language] || 0) + f.lines);
+  let at = 0;
+  const parts = Object.entries(langs).map(([name, n], i) => {
+    const from = at; at += total ? n / total * 100 : 0;
+    const line = el("div", `${name}: ${n} lines`);
+    const dot = el("span", "● "); dot.style.color = colors[i]; line.prepend(dot);
+    return {line, stop: `${colors[i]} ${from}% ${at}%`};
+  });
+  $("donut").style.background = parts.length ? `conic-gradient(${parts.map(p => p.stop)})` : "var(--line)";
+  $("legend").replaceChildren(...parts.map(p => p.line), el("small", `छोड़ी गईं: ${skipped}`));
+  $("lang").replaceChildren(...["सब", ...Object.keys(langs)].map(name => new Option(name, name === "सब" ? "" : name)));
+}
+
+function render() {
+  const q = $("q").value.toLowerCase(), lang = $("lang").value, sort = $("sort").value;
+  const only = $("only").getAttribute("aria-pressed") === "true";
+  shown = files.filter(f => (!lang || f.language === lang) && (!only || bad(f)) && (f.file + " " + f.functions.join(" ")).toLowerCase().includes(q));
+  shown.sort((a, b) => sort === "lines" ? b.lines - a.lines : sort === "name" ? a.file.localeCompare(b.file) : bad(b) - bad(a));
+  $("out").replaceChildren(...shown.map(f => {
+    const card = el("article", null, bad(f) ? "bad" : ""), box = el("details");
+    box.append(el("summary", f.file), el("small", `${f.language}, ${f.lines} lines, syntax: ${f.syntax}`), el("div"));
+    box.lastChild.append(...(f.functions.length ? f.functions.map(n => el("span", n, "chip")) : [el("small", "कोई function नहीं मिला")]));
+    card.append(box);
+    return card;
+  }));
+  if (!shown.length) $("out").append(el("p", "इस filter में कोई file नहीं है।"));
+}
+["q", "lang", "sort"].forEach(id => $(id).oninput = render);
+$("only").onclick = e => { e.target.setAttribute("aria-pressed", e.target.getAttribute("aria-pressed") !== "true"); render(); };
+
+const text = () => ["PARAKHX Report", "Code चलाया नहीं गया है।", ...shown.map(f => `${f.file} (${f.language}, ${f.lines} lines) syntax: ${f.syntax}; functions: ${f.functions.join(", ") || "-"}`)].join("\n");
+const cell = v => `"${String(v).replace(/^[=+\-@]/, "'$&").replace(/"/g, '""')}"`;
+function download(name, body, type) {
+  const a = el("a"); a.href = URL.createObjectURL(new Blob([body], {type})); a.download = name; a.click();
+}
+document.querySelectorAll("[data-x]").forEach(b => b.onclick = async () => {
+  const x = b.dataset.x;
+  try {
+    if (x === "txt") download("parakhx-report.txt", text(), "text/plain;charset=utf-8");
+    if (x === "json") download("parakhx-report.json", JSON.stringify(shown, null, 2), "application/json");
+    if (x === "csv") download("parakhx-report.csv", "\ufeff" + [["file", "language", "lines", "syntax", "functions"], ...shown.map(f => [f.file, f.language, f.lines, f.syntax, f.functions.join(" ")])].map(r => r.map(cell).join(",")).join("\n"), "text/csv");
+    if (x === "copy") { await navigator.clipboard.writeText(text()); $("status").textContent = "Report copy हो गई"; }
+    if (x === "share") await navigator.share({title: "PARAKHX Report", text: text()});
+  } catch (err) {
+    if (err.name !== "AbortError") $("status").textContent = "यह option इस phone पर नहीं चला। TXT इस्तेमाल करें।";
+  }
+});
+
+const bytes = s => new TextEncoder().encode(s);
+const pick = (set, n) => Array.from(crypto.getRandomValues(new Uint32Array(n)), v => set[v % set.length]).join("");
+const tools = {
+  "JSON सजाएँ": s => JSON.stringify(JSON.parse(s), null, 2),
+  "JSON छोटा करें": s => JSON.stringify(JSON.parse(s)),
+  "Base64 बनाएँ": s => btoa(Array.from(bytes(s), b => String.fromCharCode(b)).join("")),
+  "Base64 खोलें": s => new TextDecoder().decode(Uint8Array.from(atob(s.trim()), c => c.charCodeAt(0))),
+  "URL encode": s => encodeURIComponent(s),
+  "URL decode": s => decodeURIComponent(s),
+  "SHA-256": async s => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes(s))), b => b.toString(16).padStart(2, "0")).join(""),
+  "गिनती": s => `Characters: ${[...s].length}\nWords: ${s.split(/\s+/).filter(Boolean).length}\nLines: ${s ? s.split("\n").length : 0}`,
+  "TODO खोजें": s => s.split("\n").map((l, i) => /TODO|FIXME/i.test(l) ? `Line ${i + 1}: ${l.trim()}` : "").filter(Boolean).join("\n") || "कोई TODO नहीं मिला",
+  "Password बनाएँ": () => pick("ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$%&*", 16),
+  "UUID": () => crypto.randomUUID(),
+  "तारीख/समय": s => { const d = s.trim() ? new Date(Number(s) * 1000) : new Date(); return `Unix: ${Math.floor(d.getTime() / 1000)}\nISO: ${d.toISOString()}`; }
 };
+$("tools").append(...Object.entries(tools).map(([name, run]) => {
+  const b = el("button", name);
+  b.onclick = async () => {
+    try { $("tout").value = await run($("tin").value); }
+    catch { $("tout").value = "Input सही नहीं है।"; }
+  };
+  return b;
+}));
+$("tcopy").onclick = () => navigator.clipboard.writeText($("tout").value).catch(() => $("tout").select());
+showHistory();
 </script>
 </html>
