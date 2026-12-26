@@ -3,38 +3,58 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>PARAKHX</title>
 <style>
-:root{color-scheme:light dark;--bg:#f3f6f8;--ink:#13233a;--line:#b8c6d4;--mark:#2457c5}
-@media(prefers-color-scheme:dark){:root{--bg:#101b2d;--ink:#e6edf5;--line:#34496a;--mark:#8fb2ff}}
-body{margin:0 auto;max-width:44rem;padding:1.25rem;background:var(--bg);color:var(--ink);font:1rem/1.6 "Noto Sans",system-ui,sans-serif}
+:root{color-scheme:light dark;--bg:#f3f6f8;--ink:#13233a;--line:#b8c6d4;--mark:#2457c5;--bad:#b42318}
+@media(prefers-color-scheme:dark){:root{--bg:#101b2d;--ink:#e6edf5;--line:#34496a;--mark:#8fb2ff;--bad:#ff9b91}}
+body{margin:0 auto;max-width:44rem;padding:1.25rem;background:var(--bg);color:var(--ink);font:1rem/1.6 system-ui,sans-serif}
 h1{margin:0;font-size:2.4rem;color:var(--mark)}
-input{display:block;margin:1.5rem 0;max-width:100%}
+input{display:block;margin:1rem 0;max-width:100%}
 article{border-top:1px solid var(--line);padding:.75rem 0;overflow-wrap:anywhere}
+.bad{color:var(--bad)}
 </style>
 <h1>PARAKHX</h1>
 <p>The Universal Digital Intelligence Lab</p>
 <label>Project की ZIP file चुनें<input id="zip" type="file" accept=".zip"></label>
 <p id="status" role="status"></p>
+<button id="save" hidden>Report download करें</button>
 <div id="out"></div>
 <script>
 const $ = id => document.getElementById(id);
+let report = "";
+const isBad = f => f.syntax.startsWith("error");
+
 $("zip").onchange = async e => {
   const file = e.target.files[0];
   if (!file) return;
   $("out").replaceChildren();
+  $("save").hidden = true;
   $("status").textContent = "जाँच हो रही है…";
   try {
     const res = await fetch("/analyze", {method: "POST", headers: {"Content-Type": "application/zip"}, body: file});
     const data = await res.json();
     if (!res.ok) throw new Error(data.error);
-    $("status").textContent = `${data.files.length} files जाँची गईं, ${data.skipped} छोड़ी गईं। Code चलाया नहीं गया है।`;
-    for (const f of data.files) {
+    const files = data.files.sort((a, b) => isBad(b) - isBad(a));
+    const lines = files.reduce((n, f) => n + f.lines, 0);
+    const summary = `Files: ${files.length}, Lines: ${lines}, Python errors: ${files.filter(isBad).length}, छोड़ी गईं: ${data.skipped}`;
+    $("status").textContent = summary;
+    const rows = files.map(f => `${f.file} (${f.language}, ${f.lines} lines). Syntax: ${f.syntax}. Functions: ${f.functions.join(", ") || "नहीं मिले"}`);
+    rows.forEach((text, i) => {
       const card = document.createElement("article");
-      card.textContent = `${f.file} (${f.language}, ${f.lines} lines). Syntax: ${f.syntax}. Functions: ${f.functions.join(", ") || "नहीं मिले"}`;
+      card.textContent = text;
+      if (isBad(files[i])) card.className = "bad";
       $("out").append(card);
-    }
+    });
+    report = ["PARAKHX Report", summary, "Code चलाया नहीं गया है।", "", ...rows].join("\n");
+    $("save").hidden = false;
   } catch (err) {
     $("status").textContent = "जाँच नहीं हो पाई: " + err.message;
   }
+};
+
+$("save").onclick = () => {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([report], {type: "text/plain;charset=utf-8"}));
+  a.download = "parakhx-report.txt";
+  a.click();
 };
 </script>
 </html>
