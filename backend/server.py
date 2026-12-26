@@ -38,5 +38,9 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    print("PARAKHX: http://127.0.0.1:8000")
-    HTTPServer(("127.0.0.1", 8000), Handler).serve_forever()
+    import os
+    from http.server import ThreadingHTTPServer
+    Handler.timeout = 30
+    port = int(os.environ.get("PORT", 8000))
+    print(f"PARAKHX: port {port}")
+    ThreadingHTTPServer(("0.0.0.0", port), Handler).serve_forever()
