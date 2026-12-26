@@ -18,8 +18,16 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
-        if self.path == "/":
-            self.send(200, PAGE.read_bytes(), "text/html")
+        root = PAGE.parent
+        files = {"/": (PAGE, "text/html"),
+                 "/manifest.json": (root / "manifest.json", "application/manifest+json"),
+                 "/sw.js": (root / "sw.js", "text/javascript"),
+                 "/icon-192.png": (root / "icon-192.png", "image/png"),
+                 "/icon-512.png": (root / "icon-512.png", "image/png"),
+                 "/.well-known/assetlinks.json": (root / "assetlinks.json", "application/json")}
+        path, kind = files.get(self.path, (None, None))
+        if path and path.is_file():
+            self.send(200, path.read_bytes(), kind)
         else:
             self.send(404, b"{}")
 
